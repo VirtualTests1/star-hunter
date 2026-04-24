@@ -12,11 +12,7 @@ class Game {
         this.isPaused = false;
         this.isSettingsOpen = false;
         this.mouseMoveEnabled = true;
-        this.isMovingToTarget = false;
-        this.currentPath = [];
-        this.currentPathIndex = 0;
-        this.moveInterval = null;
-        this.difficulty = 'normal';
+        this.isMoving = false;
         this.addKeyboardListener();
         this.addMouseClickListener();
         this.addSettingsListeners();
@@ -27,7 +23,7 @@ class Game {
             if (event.key === ' ') {
                 event.preventDefault();
                 this.toggleSettings();
-            } else if (!this.isPaused && !this.isSettingsOpen) {
+            } else if (!this.isPaused && !this.isSettingsOpen && !this.isMoving) {
                 this.moveHero(event.key);
             }
         });
@@ -66,9 +62,8 @@ class Game {
     }
 
     startMovingToTarget(targetRow, targetCol) {
-        if (this.moveInterval) {
-            clearInterval(this.moveInterval);
-            this.moveInterval = null;
+        if (this.isMoving) {
+            return;
         }
         
         const path = this.findPath(this.heroPosition.row, this.heroPosition.col, targetRow, targetCol);
@@ -77,22 +72,8 @@ class Game {
             return;
         }
         
-        this.isMovingToTarget = true;
-        this.currentPath = path;
-        this.currentPathIndex = 0;
-        
-        this.moveInterval = setInterval(() => {
-            if (this.isPaused || this.isSettingsOpen) {
-                return;
-            }
-            
-            if (!this.isMovingToTarget || this.currentPathIndex >= this.currentPath.length) {
-                this.stopMoving();
-                return;
-            }
-            
-            this.stepAlongPath();
-        }, 80);
+        this.isMoving = true;
+        this.moveAlongPath(path, 0);
     }
 
     findPath(startRow, startCol, targetRow, targetCol) {
@@ -107,37 +88,74 @@ class Game {
             return row >= 0 && row < this.size && col >= 0 && col < this.size;
         };
         
-        const queue = [{ row: startRow, col: startCol, path: [] }];
-        const visited = new Set();
-        visited.add(`${startRow},${startCol}`);
+        const heuristic = (row, col) => {
+            const dx = Math.abs(col - targetCol);
+            const dy = Math.abs(row - targetRow);
+            return Math.max(dx, dy) + 0.001 * (dx + dy);
+        };
+        
+        const openSet = [];
+        const closedSet = new Set();
+        const cameFrom = new Map();
+        const gScore = new Map();
+        const fScore = new Map();
+        
+        const startKey = `${startRow},${startCol}`;
+        gScore.set(startKey, 0);
+        fScore.set(startKey, heuristic(startRow, startCol));
+        openSet.push({ row: startRow, col: startCol, f: fScore.get(startKey) });
         
         const directions = [
-            { row: -1, col: 0 },
-            { row: 1, col: 0 },
-            { row: 0, col: -1 },
-            { row: 0, col: 1 },
-            { row: -1, col: -1 },
-            { row: -1, col: 1 },
-            { row: 1, col: -1 },
-            { row: 1, col: 1 }
+            { row: -1, col: -1, cost: 1.4 },
+            { row: -1, col: 1, cost: 1.4 },
+            { row: 1, col: -1, cost: 1.4 },
+            { row: 1, col: 1, cost: 1.4 },
+            { row: -1, col: 0, cost: 1 },
+            { row: 1, col: 0, cost: 1 },
+            { row: 0, col: -1, cost: 1 },
+            { row: 0, col: 1, cost: 1 }
         ];
         
-        while (queue.length > 0) {
-            const current = queue.shift();
+        while (openSet.length > 0) {
+            openSet.sort((a, b) => a.f - b.f);
+            const current = openSet.shift();
+            const currentKey = `${current.row},${current.col}`;
             
             if (current.row === targetRow && current.col === targetCol) {
-                return current.path;
+                const path = [];
+                let key = currentKey;
+                while (cameFrom.has(key)) {
+                    const [row, col] = key.split(',').map(Number);
+                    path.unshift({ row, col });
+                    const prev = cameFrom.get(key);
+                    key = `${prev.row},${prev.col}`;
+                }
+                return path;
             }
+            
+            closedSet.add(currentKey);
             
             for (const dir of directions) {
                 const newRow = current.row + dir.row;
                 const newCol = current.col + dir.col;
-                const key = `${newRow},${newCol}`;
+                const newKey = `${newRow},${newCol}`;
                 
-                if (isInBounds(newRow, newCol) && !visited.has(key) && !isWall(newRow, newCol)) {
-                    visited.add(key);
-                    const newPath = [...current.path, { row: newRow, col: newCol }];
-                    queue.push({ row: newRow, col: newCol, path: newPath });
+                if (!isInBounds(newRow, newCol) || isWall(newRow, newCol) || closedSet.has(newKey)) {
+                    continue;
+                }
+                
+                const tentativeG = (gScore.get(currentKey) || 0) + dir.cost;
+                
+                const inOpenSet = openSet.some(n => n.row === newRow && n.col === newCol);
+                
+                if (!inOpenSet || tentativeG < (gScore.get(newKey) || Infinity)) {
+                    cameFrom.set(newKey, { row: current.row, col: current.col });
+                    gScore.set(newKey, tentativeG);
+                    fScore.set(newKey, tentativeG + heuristic(newRow, newCol));
+                    
+                    if (!inOpenSet) {
+                        openSet.push({ row: newRow, col: newCol, f: fScore.get(newKey) });
+                    }
                 }
             }
         }
@@ -145,60 +163,60 @@ class Game {
         return [];
     }
 
-    stepAlongPath() {
-        if (this.currentPathIndex >= this.currentPath.length) {
-            this.stopMoving();
+    moveAlongPath(path, index) {
+        if (index >= path.length) {
+            this.isMoving = false;
             return;
         }
         
-        const nextPos = this.currentPath[this.currentPathIndex];
-        this.moveHeroToPosition(nextPos.row, nextPos.col);
-        this.currentPathIndex++;
+        if (this.isPaused || this.isSettingsOpen) {
+            setTimeout(() => this.moveAlongPath(path, index), 100);
+            return;
+        }
         
-        if (this.currentPathIndex >= this.currentPath.length) {
-            this.stopMoving();
+        const nextPos = path[index];
+        const shouldStop = this.moveHeroToPosition(nextPos.row, nextPos.col);
+        
+        if (shouldStop) {
+            this.isMoving = false;
+            return;
         }
-    }
-
-    stopMoving() {
-        this.isMovingToTarget = false;
-        this.currentPath = [];
-        this.currentPathIndex = 0;
-        if (this.moveInterval) {
-            clearInterval(this.moveInterval);
-            this.moveInterval = null;
-        }
+        
+        setTimeout(() => this.moveAlongPath(path, index + 1), 100);
     }
 
     moveHeroToPosition(newRow, newCol) {
         const pixels = document.querySelectorAll('.pixel');
         const hero = document.getElementById('hero');
         
+        if (!hero) {
+            return true;
+        }
+        
         const newIndex = newRow * this.size + newCol;
         const newPixel = pixels[newIndex];
         
-        if (newPixel.classList.contains('wall')) {
-            return;
+        if (!newPixel || newPixel.classList.contains('wall')) {
+            return true;
         }
         
         const oldRow = this.heroPosition.row;
         const oldCol = this.heroPosition.col;
         
-        this.heroPosition = { row: newRow, col: newCol };
-        
         const villain = newPixel.querySelector('.villain');
         const pointsDiv = document.getElementById('total-points');
         const livesDiv = document.getElementById('total-lives');
+        let shouldReset = false;
         
         if (newPixel.classList.contains('treasure')) {
             this.points++;
             pointsDiv.innerText = this.points;
             this.gameBoard.placeVillains(1);
             newPixel.classList.remove('treasure');
+            newPixel.innerHTML = '';
             if (this.points === 10) {
                 alert('You won the game!');
-                this.resetGame();
-                return;
+                shouldReset = true;
             }
         } else if (villain) {
             this.lives--;
@@ -206,24 +224,44 @@ class Game {
             this.gameBoard.placeVillains(1);
             if (this.lives <= 0) {
                 alert('Game Over :(');
-                this.resetGame();
-                return;
+                shouldReset = true;
             }
         }
         
+        if (shouldReset) {
+            this.resetGame();
+            return true;
+        }
+        
+        this.heroPosition = { row: newRow, col: newCol };
+        
         const oldIndex = oldRow * this.size + oldCol;
         const oldPixel = pixels[oldIndex];
-        oldPixel.innerHTML = '';
+        
+        if (oldPixel) {
+            const hasVillain = oldPixel.querySelector('.villain');
+            if (!hasVillain) {
+                oldPixel.innerHTML = '';
+            } else {
+                const villainEl = oldPixel.querySelector('.villain');
+                oldPixel.innerHTML = '';
+                oldPixel.appendChild(villainEl);
+            }
+        }
+        
         newPixel.appendChild(hero);
+        
+        return false;
     }
 
     moveHero(direction) {
-        if (this.isMovingToTarget) {
-            this.stopMoving();
-        }
-        
         const pixels = document.querySelectorAll('.pixel');
         const hero = document.getElementById('hero');
+        
+        if (!hero) {
+            return;
+        }
+        
         let newRow = this.heroPosition.row;
         let newCol = this.heroPosition.col;
 
@@ -247,44 +285,61 @@ class Game {
         const newIndex = newRow * this.size + newCol;
         const newPixel = pixels[newIndex];
 
-        const villain = newPixel.querySelector('.villain');
-        const pointsDiv = document.getElementById('total-points');
-        const livesDiv = document.getElementById('total-lives');
-
         if (newPixel.classList.contains('wall')) {
             console.log('You hit a wall!');
             return;
-        } else {
-            const oldRow = this.heroPosition.row;
-            const oldCol = this.heroPosition.col;
-            this.heroPosition = { row: newRow, col: newCol };
-            
-            if (newPixel.classList.contains('treasure')) {
-                this.points++;
-                pointsDiv.innerText = this.points;
-                this.gameBoard.placeVillains(1);
-                newPixel.classList.remove('treasure');
-                if (this.points === 10) {
-                    alert('You won the game!');
-                    this.resetGame();
-                    return;
-                }
-            } else if (villain) {
-                this.lives--;
-                livesDiv.innerText = this.lives;
-                this.gameBoard.placeVillains(1);
-                if (this.lives <= 0) {
-                    alert('Game Over :(');
-                    this.resetGame();
-                    return;
-                }
-            }
-            
-            const oldIndex = oldRow * this.size + oldCol;
-            const oldPixel = pixels[oldIndex];
-            oldPixel.innerHTML = '';
-            newPixel.appendChild(hero);
         }
+        
+        const oldRow = this.heroPosition.row;
+        const oldCol = this.heroPosition.col;
+        
+        const villain = newPixel.querySelector('.villain');
+        const pointsDiv = document.getElementById('total-points');
+        const livesDiv = document.getElementById('total-lives');
+        let shouldReset = false;
+            
+        if (newPixel.classList.contains('treasure')) {
+            this.points++;
+            pointsDiv.innerText = this.points;
+            this.gameBoard.placeVillains(1);
+            newPixel.classList.remove('treasure');
+            newPixel.innerHTML = '';
+            if (this.points === 10) {
+                alert('You won the game!');
+                shouldReset = true;
+            }
+        } else if (villain) {
+            this.lives--;
+            livesDiv.innerText = this.lives;
+            this.gameBoard.placeVillains(1);
+            if (this.lives <= 0) {
+                alert('Game Over :(');
+                shouldReset = true;
+            }
+        }
+        
+        if (shouldReset) {
+            this.resetGame();
+            return;
+        }
+        
+        this.heroPosition = { row: newRow, col: newCol };
+        
+        const oldIndex = oldRow * this.size + oldCol;
+        const oldPixel = pixels[oldIndex];
+        
+        if (oldPixel) {
+            const hasVillain = oldPixel.querySelector('.villain');
+            if (!hasVillain) {
+                oldPixel.innerHTML = '';
+            } else {
+                const villainEl = oldPixel.querySelector('.villain');
+                oldPixel.innerHTML = '';
+                oldPixel.appendChild(villainEl);
+            }
+        }
+        
+        newPixel.appendChild(hero);
     }
 
     toggleSettings() {
@@ -351,9 +406,6 @@ class Game {
 
         mouseMoveToggle.addEventListener('change', (event) => {
             this.mouseMoveEnabled = event.target.checked;
-            if (!this.mouseMoveEnabled && this.isMovingToTarget) {
-                this.stopMoving();
-            }
         });
 
         closeBtn.addEventListener('click', () => {
@@ -376,7 +428,7 @@ class Game {
         this.lives = 5;
         this.points = 0;
         this.isPaused = false;
-        this.stopMoving();
+        this.isMoving = false;
         
         const pointsDiv = document.getElementById('total-points');
         const livesDiv = document.getElementById('total-lives');
