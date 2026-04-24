@@ -13,7 +13,8 @@ class Game {
         this.isSettingsOpen = false;
         this.mouseMoveEnabled = true;
         this.isMovingToTarget = false;
-        this.targetPosition = null;
+        this.currentPath = [];
+        this.currentPathIndex = 0;
         this.moveInterval = null;
         this.difficulty = 'normal';
         this.addKeyboardListener();
@@ -70,73 +71,124 @@ class Game {
             this.moveInterval = null;
         }
         
+        const path = this.findPath(this.heroPosition.row, this.heroPosition.col, targetRow, targetCol);
+        
+        if (path.length === 0) {
+            return;
+        }
+        
         this.isMovingToTarget = true;
-        this.targetPosition = { row: targetRow, col: targetCol };
+        this.currentPath = path;
+        this.currentPathIndex = 0;
         
         this.moveInterval = setInterval(() => {
             if (this.isPaused || this.isSettingsOpen) {
                 return;
             }
             
-            if (!this.isMovingToTarget || !this.targetPosition) {
-                clearInterval(this.moveInterval);
-                this.moveInterval = null;
+            if (!this.isMovingToTarget || this.currentPathIndex >= this.currentPath.length) {
+                this.stopMoving();
                 return;
             }
             
-            if (this.heroPosition.row === this.targetPosition.row && 
-                this.heroPosition.col === this.targetPosition.col) {
-                this.isMovingToTarget = false;
-                this.targetPosition = null;
-                clearInterval(this.moveInterval);
-                this.moveInterval = null;
-                return;
-            }
-            
-            this.stepTowardsTarget();
-        }, 100);
+            this.stepAlongPath();
+        }, 80);
     }
 
-    stepTowardsTarget() {
-        if (!this.targetPosition) return;
+    findPath(startRow, startCol, targetRow, targetCol) {
+        const pixels = document.querySelectorAll('.pixel');
         
+        const isWall = (row, col) => {
+            const index = row * this.size + col;
+            return pixels[index] && pixels[index].classList.contains('wall');
+        };
+        
+        const isInBounds = (row, col) => {
+            return row >= 0 && row < this.size && col >= 0 && col < this.size;
+        };
+        
+        const queue = [{ row: startRow, col: startCol, path: [] }];
+        const visited = new Set();
+        visited.add(`${startRow},${startCol}`);
+        
+        const directions = [
+            { row: -1, col: 0 },
+            { row: 1, col: 0 },
+            { row: 0, col: -1 },
+            { row: 0, col: 1 },
+            { row: -1, col: -1 },
+            { row: -1, col: 1 },
+            { row: 1, col: -1 },
+            { row: 1, col: 1 }
+        ];
+        
+        while (queue.length > 0) {
+            const current = queue.shift();
+            
+            if (current.row === targetRow && current.col === targetCol) {
+                return current.path;
+            }
+            
+            for (const dir of directions) {
+                const newRow = current.row + dir.row;
+                const newCol = current.col + dir.col;
+                const key = `${newRow},${newCol}`;
+                
+                if (isInBounds(newRow, newCol) && !visited.has(key) && !isWall(newRow, newCol)) {
+                    visited.add(key);
+                    const newPath = [...current.path, { row: newRow, col: newCol }];
+                    queue.push({ row: newRow, col: newCol, path: newPath });
+                }
+            }
+        }
+        
+        return [];
+    }
+
+    stepAlongPath() {
+        if (this.currentPathIndex >= this.currentPath.length) {
+            this.stopMoving();
+            return;
+        }
+        
+        const nextPos = this.currentPath[this.currentPathIndex];
+        this.moveHeroToPosition(nextPos.row, nextPos.col);
+        this.currentPathIndex++;
+        
+        if (this.currentPathIndex >= this.currentPath.length) {
+            this.stopMoving();
+        }
+    }
+
+    stopMoving() {
+        this.isMovingToTarget = false;
+        this.currentPath = [];
+        this.currentPathIndex = 0;
+        if (this.moveInterval) {
+            clearInterval(this.moveInterval);
+            this.moveInterval = null;
+        }
+    }
+
+    moveHeroToPosition(newRow, newCol) {
         const pixels = document.querySelectorAll('.pixel');
         const hero = document.getElementById('hero');
-        
-        let newRow = this.heroPosition.row;
-        let newCol = this.heroPosition.col;
-        
-        const rowDiff = this.targetPosition.row - this.heroPosition.row;
-        const colDiff = this.targetPosition.col - this.heroPosition.col;
-        
-        if (rowDiff > 0) {
-            newRow++;
-        } else if (rowDiff < 0) {
-            newRow--;
-        } else if (colDiff > 0) {
-            newCol++;
-        } else if (colDiff < 0) {
-            newCol--;
-        }
         
         const newIndex = newRow * this.size + newCol;
         const newPixel = pixels[newIndex];
         
         if (newPixel.classList.contains('wall')) {
-            this.isMovingToTarget = false;
-            this.targetPosition = null;
-            if (this.moveInterval) {
-                clearInterval(this.moveInterval);
-                this.moveInterval = null;
-            }
             return;
         }
+        
+        const oldRow = this.heroPosition.row;
+        const oldCol = this.heroPosition.col;
+        
+        this.heroPosition = { row: newRow, col: newCol };
         
         const villain = newPixel.querySelector('.villain');
         const pointsDiv = document.getElementById('total-points');
         const livesDiv = document.getElementById('total-lives');
-        
-        this.heroPosition = { row: newRow, col: newCol };
         
         if (newPixel.classList.contains('treasure')) {
             this.points++;
@@ -146,6 +198,7 @@ class Game {
             if (this.points === 10) {
                 alert('You won the game!');
                 this.resetGame();
+                return;
             }
         } else if (villain) {
             this.lives--;
@@ -154,10 +207,11 @@ class Game {
             if (this.lives <= 0) {
                 alert('Game Over :(');
                 this.resetGame();
+                return;
             }
         }
         
-        const oldIndex = newRow * this.size + newCol;
+        const oldIndex = oldRow * this.size + oldCol;
         const oldPixel = pixels[oldIndex];
         oldPixel.innerHTML = '';
         newPixel.appendChild(hero);
@@ -165,12 +219,7 @@ class Game {
 
     moveHero(direction) {
         if (this.isMovingToTarget) {
-            this.isMovingToTarget = false;
-            this.targetPosition = null;
-            if (this.moveInterval) {
-                clearInterval(this.moveInterval);
-                this.moveInterval = null;
-            }
+            this.stopMoving();
         }
         
         const pixels = document.querySelectorAll('.pixel');
@@ -206,7 +255,10 @@ class Game {
             console.log('You hit a wall!');
             return;
         } else {
+            const oldRow = this.heroPosition.row;
+            const oldCol = this.heroPosition.col;
             this.heroPosition = { row: newRow, col: newCol };
+            
             if (newPixel.classList.contains('treasure')) {
                 this.points++;
                 pointsDiv.innerText = this.points;
@@ -215,6 +267,7 @@ class Game {
                 if (this.points === 10) {
                     alert('You won the game!');
                     this.resetGame();
+                    return;
                 }
             } else if (villain) {
                 this.lives--;
@@ -223,13 +276,15 @@ class Game {
                 if (this.lives <= 0) {
                     alert('Game Over :(');
                     this.resetGame();
+                    return;
                 }
             }
+            
+            const oldIndex = oldRow * this.size + oldCol;
+            const oldPixel = pixels[oldIndex];
+            oldPixel.innerHTML = '';
+            newPixel.appendChild(hero);
         }
-
-        const oldPixel = pixels[this.heroPosition.row * this.size + this.heroPosition.col];
-        oldPixel.innerHTML = '';
-        newPixel.appendChild(hero);
     }
 
     toggleSettings() {
@@ -297,12 +352,7 @@ class Game {
         mouseMoveToggle.addEventListener('change', (event) => {
             this.mouseMoveEnabled = event.target.checked;
             if (!this.mouseMoveEnabled && this.isMovingToTarget) {
-                this.isMovingToTarget = false;
-                this.targetPosition = null;
-                if (this.moveInterval) {
-                    clearInterval(this.moveInterval);
-                    this.moveInterval = null;
-                }
+                this.stopMoving();
             }
         });
 
@@ -326,13 +376,7 @@ class Game {
         this.lives = 5;
         this.points = 0;
         this.isPaused = false;
-        this.isMovingToTarget = false;
-        this.targetPosition = null;
-        
-        if (this.moveInterval) {
-            clearInterval(this.moveInterval);
-            this.moveInterval = null;
-        }
+        this.stopMoving();
         
         const pointsDiv = document.getElementById('total-points');
         const livesDiv = document.getElementById('total-lives');
