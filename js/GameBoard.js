@@ -4,13 +4,17 @@ export class GameBoard {
     constructor(size) {
         this.size = size;
         this.board = document.getElementById('board');
-        this.heroPosition = { row: Math.floor(size / 2), col: Math.floor(size / 2) }; // Posição inicial do herói
+        this.heroPosition = { row: Math.floor(size / 2), col: Math.floor(size / 2) };
+        this.isPaused = false;
+        this.movementInterval = null;
+        this.currentInterval = 300;
+        this.difficulty = 'normal';
         this.populate(size);
         this.placeHero();
         this.placeStars(10);
         this.placeWalls(7);
         this.placeVillains(4);
-        this.startMovement(300);
+        this.startMovement(this.currentInterval);
     }
 
     populate(size) {
@@ -84,9 +88,46 @@ export class GameBoard {
     }
 
     startMovement(interval) {
-        setInterval(() => {
-            this.moveMeteors();
-        }, interval); 
+        if (this.movementInterval) {
+            clearInterval(this.movementInterval);
+        }
+        this.currentInterval = interval;
+        this.movementInterval = setInterval(() => {
+            if (!this.isPaused) {
+                this.moveMeteors();
+            }
+        }, interval);
+    }
+
+    pause() {
+        this.isPaused = true;
+    }
+
+    resume() {
+        this.isPaused = false;
+    }
+
+    setDifficulty(difficulty) {
+        this.difficulty = difficulty;
+        let interval, villainCount;
+        
+        switch (difficulty) {
+            case 'easy':
+                interval = 500;
+                villainCount = 2;
+                break;
+            case 'normal':
+                interval = 300;
+                villainCount = 4;
+                break;
+            case 'hard':
+                interval = 150;
+                villainCount = 7;
+                break;
+        }
+        
+        this.startMovement(interval);
+        return { interval, villainCount };
     }
 
     moveMeteors() {
@@ -100,10 +141,10 @@ export class GameBoard {
             const currentCol = currentPixelIndex % this.size;
 
             const directions = [
-                { row: -1, col: 0 },  // Up
-                { row: 1, col: 0 },   // Down
-                { row: 0, col: -1 },  // Left
-                { row: 0, col: 1 }    // Right
+                { row: -1, col: 0 },
+                { row: 1, col: 0 },
+                { row: 0, col: -1 },
+                { row: 0, col: 1 }
             ];
             const randomDirection = directions[Math.floor(Math.random() * directions.length)];
             let newRow = currentRow + randomDirection.row;
@@ -122,7 +163,7 @@ export class GameBoard {
 
             const oldPixel = pixels[currentPixelIndex];
             oldPixel.innerHTML = '';
-            newPixel.appendChild(villain); 
+            newPixel.appendChild(villain);
         });
     }
 }
