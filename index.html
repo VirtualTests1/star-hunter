@@ -41,6 +41,40 @@
         <div class="container mx-auto" id="board"></div>
     </div>
 
+    <div id="settings-modal">
+        <div class="settings-container">
+            <button class="close-settings" id="close-settings">&times;</button>
+            <h2>游戏设置</h2>
+            
+            <div class="settings-item">
+                <label>游戏状态</label>
+                <button class="settings-btn primary" id="pause-resume-btn">暂停游戏</button>
+            </div>
+            
+            <div class="settings-item">
+                <label>重新开局</label>
+                <button class="settings-btn danger" id="restart-btn">重新开始</button>
+            </div>
+            
+            <div class="settings-item">
+                <label>难度档位</label>
+                <select class="difficulty-select" id="difficulty-select">
+                    <option value="easy">简单</option>
+                    <option value="normal" selected>普通</option>
+                    <option value="hard">困难</option>
+                </select>
+            </div>
+            
+            <div class="settings-item">
+                <label>鼠标点击移动</label>
+                <label class="toggle-switch">
+                    <input type="checkbox" id="mouse-move-toggle" checked>
+                    <span class="toggle-slider"></span>
+                </label>
+            </div>
+        </div>
+    </div>
+
     <script src="https://kit.fontawesome.com/ea216ae7a0.js" crossorigin="anonymous"></script>
     <script src="js/Game.js" type="module"></script>
 </body>

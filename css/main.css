@@ -1,12 +1,26 @@
-body {
+html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
     background-color: black;
 }
 
 #main-container {
     background-color: white;
     border-radius: 1rem;
-    max-width: 800px;
-
+    width: 100%;
+    height: 100%;
+    max-width: 100%;
+    max-height: 100%;
+    margin: 0 !important;
+    padding: 1rem;
+    display: flex;
+    flex-direction: row;
+    justify-content: center;
+    align-items: center;
+    box-sizing: border-box;
 }
 .legend {
     font-size: 0.7em;
@@ -28,7 +42,7 @@ body {
     background-color: aliceblue;
     width: 100%;
     border-radius: 1rem;
-    margin: 0.7em;
+    margin: 0.7em 0;
     padding: 0.7em;
     gap: 1em;
 }
@@ -60,11 +74,11 @@ body {
 
 #board {
     display: grid;
-    width: 500px;
-    height: 500px;
-    /* grid-template-columns: repeat(20, 1fr);
-    grid-template-rows: repeat(20, 1fr); */
-    
+    width: 100%;
+    height: 100%;
+    max-width: 80vh;
+    max-height: 80vh;
+    aspect-ratio: 1;
 }
 
 .pixel {
@@ -84,4 +98,176 @@ h1 {
     text-align: center;
     color: rgb(5, 20, 188);
     font-weight: 800;
+}
+
+#settings-modal {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background-color: rgba(0, 0, 0, 0.7);
+    display: none;
+    justify-content: center;
+    align-items: center;
+    z-index: 1000;
+}
+
+#settings-modal.show {
+    display: flex;
+}
+
+.settings-container {
+    background-color: white;
+    border-radius: 1rem;
+    padding: 2rem;
+    max-width: 500px;
+    width: 90%;
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+}
+
+.settings-container h2 {
+    text-align: center;
+    color: rgb(5, 20, 188);
+    margin-bottom: 1.5rem;
+}
+
+.settings-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid #eee;
+}
+
+.settings-item:last-child {
+    border-bottom: none;
+}
+
+.settings-item label {
+    font-weight: 600;
+    color: #333;
+}
+
+.settings-btn {
+    padding: 0.5rem 1rem;
+    border: none;
+    border-radius: 0.5rem;
+    cursor: pointer;
+    font-weight: 600;
+    transition: all 0.2s ease;
+}
+
+.settings-btn:hover {
+    transform: translateY(-1px);
+}
+
+.settings-btn.primary {
+    background-color: rgb(5, 20, 188);
+    color: white;
+}
+
+.settings-btn.primary:hover {
+    background-color: rgb(4, 15, 150);
+}
+
+.settings-btn.secondary {
+    background-color: #6c757d;
+    color: white;
+}
+
+.settings-btn.secondary:hover {
+    background-color: #5a6268;
+}
+
+.settings-btn.danger {
+    background-color: #dc3545;
+    color: white;
+}
+
+.settings-btn.danger:hover {
+    background-color: #c82333;
+}
+
+.settings-btn.success {
+    background-color: #28a745;
+    color: white;
+}
+
+.settings-btn.success:hover {
+    background-color: #218838;
+}
+
+.toggle-switch {
+    position: relative;
+    width: 50px;
+    height: 24px;
+}
+
+.toggle-switch input {
+    opacity: 0;
+    width: 0;
+    height: 0;
+}
+
+.toggle-slider {
+    position: absolute;
+    cursor: pointer;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-color: #ccc;
+    transition: 0.4s;
+    border-radius: 24px;
+}
+
+.toggle-slider:before {
+    position: absolute;
+    content: "";
+    height: 18px;
+    width: 18px;
+    left: 3px;
+    bottom: 3px;
+    background-color: white;
+    transition: 0.4s;
+    border-radius: 50%;
+}
+
+input:checked + .toggle-slider {
+    background-color: #28a745;
+}
+
+input:checked + .toggle-slider:before {
+    transform: translateX(26px);
+}
+
+.difficulty-select {
+    padding: 0.5rem 1rem;
+    border: 2px solid #ddd;
+    border-radius: 0.5rem;
+    font-weight: 600;
+    cursor: pointer;
+    background-color: white;
+}
+
+.difficulty-select:focus {
+    outline: none;
+    border-color: rgb(5, 20, 188);
+}
+
+.close-settings {
+    position: absolute;
+    top: 1rem;
+    right: 1rem;
+    background: none;
+    border: none;
+    font-size: 1.5rem;
+    cursor: pointer;
+    color: #666;
+}
+
+.close-settings:hover {
+    color: #333;
 }
